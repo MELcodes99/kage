@@ -1,0 +1,53 @@
+/* Kage · mobile layout */
+html,body{overflow-x:hidden}
+main>*{min-width:0}
+@media (max-width:760px){
+  html body .top-in{flex-wrap:wrap;padding:12px 14px;gap:10px}
+  html body .brand small{font-size:9px;letter-spacing:.14em}
+  html body .chips{margin-left:0;width:100%;flex-wrap:nowrap;overflow-x:auto;gap:6px;padding-bottom:2px;scrollbar-width:none}
+  html body .chips::-webkit-scrollbar{display:none}
+  html body .chips>*{flex:none}
+  html body .chips .chip:not([id]),html body #c-next{display:none}
+  html body .chip,html body .hbtn,html body .theme-btn{padding:8px 10px;font-size:10px}
+  html body .ticker-in{padding:8px 14px;gap:18px;overflow-x:auto;scrollbar-width:none}
+  html body .ticker-in::-webkit-scrollbar{display:none}
+
+  html body main{padding:14px;gap:12px;grid-template-columns:1fr}
+  html body main>section,html body main>aside{grid-column:1/-1!important}
+  html body .panel{padding:16px 14px}
+  html body .ph{flex-wrap:wrap;gap:8px}
+  html body .legend{flex-wrap:wrap;gap:10px}
+
+  html body .hero{flex-direction:column;align-items:stretch;gap:18px}
+  html body .ring{margin:0 auto}
+  html body .kpis{grid-template-columns:1fr 1fr;gap:14px 16px}
+  html body .kpi b{font-size:18px}
+  html body .strip{grid-template-columns:1fr 1fr;gap:14px}
+  html body .strip>div:last-child{grid-column:1/-1}
+
+  html body .cmp-top b{font-size:22px}
+  html body .saved{padding:12px 14px}
+  html body .saved b{font-size:20px}
+  html body .chart{height:200px}
+
+  html body .ev summary{grid-template-columns:34px 78px 1fr 1fr;gap:8px 10px;padding:12px}
+  html body .ev summary>:nth-child(3){grid-column:3/5;white-space:normal;font-size:12.5px;line-height:1.4}
+  html body .ev summary>:nth-child(4){grid-column:1/3;text-align:left}
+  html body .ev summary>:nth-child(5){grid-column:3/4;text-align:left}
+  html body .ev summary>:nth-child(6){grid-column:4/5}
+  html body .ev .body{padding:4px 12px 14px}
+  html body .steps li{font-size:11.5px;padding-left:28px;word-break:break-word}
+  html body .src{white-space:normal;word-break:break-all}
+  html body .feed{max-height:none}
+  html body .kv b{word-break:break-all;max-width:60%}
+
+  html body footer{flex-direction:column;gap:6px;padding:0 14px 24px}
+
+  html body .modal-bg{padding:0;align-items:stretch}
+  html body .modal{max-width:none;min-height:100vh;padding:18px 16px 28px;border:0}
+  html body .m-head h2{font-size:20px}
+  html body .steps3 div{padding:8px;font-size:9.5px;letter-spacing:.04em}
+  html body .row2{grid-template-columns:1fr 1fr;gap:10px}
+  html body .fld input,html body .fld select{font-size:16px}
+  html body .ctl{grid-template-columns:repeat(3,1fr)}
+}

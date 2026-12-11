@@ -28,7 +28,10 @@
 
   async function connect() {
     var p = provider();
-    if (!p) { alert("No Solana wallet found. Install Phantom, Solflare or Backpack, then reload."); return null; }
+    if (!p) {
+      if (/Android|iPhone|iPad/i.test(navigator.userAgent)) { location.href = "https://phantom.app/ul/browse/" + encodeURIComponent(location.href) + "?ref=" + encodeURIComponent(location.origin); return null; }
+      alert("No Solana wallet found. Install Phantom, Solflare or Backpack, then reload."); return null;
+    }
     var r = await p.connect();
     var pk = (r && r.publicKey) || p.publicKey;
     wallet = pk.toString();
