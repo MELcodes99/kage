@@ -38,6 +38,8 @@ body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);min-height:
 .chips{display:flex;gap:8px;margin-left:auto;align-items:center;flex-wrap:wrap}
 .chip{font:500 11px/1 var(--mono);letter-spacing:.08em;padding:7px 10px;border:1px solid #1c5a3f;color:#d6f5e5;text-transform:uppercase}
 .chip.on{border-color:var(--g4);color:var(--g4)}
+.chip,.ticker{font-variant-numeric:tabular-nums}
+#c-next{min-width:132px;text-align:center}
 .chip.warn{border-color:#d9a92b;color:#ffd36b}
 .chip.bad{border-color:#ff7b7f;color:#ffb3b5}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--g4);margin-right:7px;vertical-align:1px;box-shadow:0 0 0 0 rgba(20,209,127,.7);animation:pulse 1.6s infinite}
@@ -242,6 +244,7 @@ const short = (a) => (a ? a.slice(0, 4) + "…" + a.slice(-4) : "—");
 const pct = (v) => (v >= 0 ? "-" : "+") + Math.abs(v).toFixed(2) + "%";
 const ago = (t) => { const s = Math.max(0, (Date.now() - new Date(t)) / 1000); return s < 60 ? Math.floor(s) + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago" : Math.floor(s / 3600) + "h ago"; };
 const tidy = (r) => String(r).replace(/\d+\.\d{8,}/g, (m) => Number(m).toPrecision(6));
+const linkify = (h) => h.replace(/https:\/\/solscan\.io\/tx\/([1-9A-HJ-NP-Za-km-z]+)/g, (m, sig) => `<a class="tx" href="${m}" target="_blank" rel="noopener">${sig.slice(0, 8)}…${sig.slice(-6)} ↗</a>`);
 const find = (reasons, re) => { for (const r of reasons || []) { const m = r.match(re); if (m) return m; } return null; };
 let D = null;
 
@@ -249,7 +252,8 @@ function render(d) {
   D = d;
   const s = d.state || {}, plan = d.plan || {}, entries = d.entries || [], b = d.benchmark, k = d.score;
   const sym = b?.symbol || "TOKEN";
-  const status = (s.status || "no plan").toUpperCase();
+  const WORDS = { running: "RUNNING", paused: "PAUSED", stopped: "AUTO-STOPPED", done: "MISSION COMPLETE", cancelled: "ABORTED" };
+  const status = WORDS[s.status] || "NO MISSION";
   const cs = $("c-status");
   cs.className = "chip " + (s.status === "running" ? "on" : s.status === "paused" ? "warn" : ["stopped", "cancelled"].includes(s.status) ? "bad" : "on");
   cs.innerHTML = `<span class="dot"></span>${status}`;
@@ -269,18 +273,12 @@ function render(d) {
   $("salessub").textContent = `${s.round || 0} rounds run`;
   $("blocks").textContent = blocks.length;
 
-  if (plan.deadline) {
-    const ms = new Date(plan.deadline) - Date.now();
-    $("deadline").textContent = ms > 0 ? `deadline in ${Math.floor(ms / 60000)}m` : "deadline passed";
-  }
   const last = entries[entries.length - 1];
-  if (last && plan.pollSeconds && s.status === "running") {
-    const n = Math.max(0, Math.round((new Date(last.at).getTime() + plan.pollSeconds * 1000 - Date.now()) / 1000));
-    $("c-next").textContent = `NEXT ROUND ${n}s`;
-  } else $("c-next").textContent = "NEXT ROUND —";
+  const mkt = [...entries].reverse().find((e) => find(e.reasons, /Price \$/)) || last;
+  clock();
 
   // price drift
-  const lpN = find(last?.reasons, /Price \$([\d.e-]+)/);
+  const lpN = find(mkt?.reasons, /Price \$([\d.e-]+)/);
   if (s.startPriceUsd) {
     $("p0").textContent = "$" + Number(s.startPriceUsd).toPrecision(5);
     if (lpN) {
@@ -310,9 +308,9 @@ function render(d) {
   }
 
   // ticker
-  const lp = find(last?.reasons, /Price \$([\d.e-]+)/);
-  const lt = find(last?.reasons, /Recent trades: \$(\d+) sold vs \$(\d+) bought/);
-  const dp = find(last?.reasons, /Deepest pool (.+?): \$(\d+) liquidity, max sale \$([\d.]+)/);
+  const lp = find(mkt?.reasons, /Price \$([\d.e-]+)/);
+  const lt = find(mkt?.reasons, /Recent trades: \$(\d+) sold vs \$(\d+) bought/);
+  const dp = find(mkt?.reasons, /Deepest pool (.+?): \$(\d+) liquidity, max sale \$([\d.]+)/);
   $("ticker").innerHTML = [
     `${sym} <b>${lp ? "$" + Number(lp[1]).toPrecision(5) : "—"}</b>`,
     `DEEPEST POOL <b>${dp ? esc(dp[1]) + " · " + usd(dp[2], 0) : "—"}</b>`,
@@ -323,11 +321,11 @@ function render(d) {
   ].join("");
 
   // signals
-  const u = last?.urgency || 1;
+  const u = mkt?.urgency || 1;
   $("urg").textContent = "x" + u;
   $("urgbar").style.width = Math.min(100, ((u - 1) / 1) * 100 + 8) + "%";
   $("urgbar").style.background = u > 1 ? "var(--amber)" : "var(--g5)";
-  const hr = find(last?.reasons, /Top .*holders.*|Top holders.*/);
+  const hr = find(mkt?.reasons, /Top .*holders.*|Top holders.*/);
   $("urgsub").textContent = hr ? hr[0] : "—";
   if (lt) {
     const sv = +lt[1], bv = +lt[2], ratio = bv ? sv / bv : 0;
@@ -341,7 +339,7 @@ function render(d) {
   const im = find(lastQ?.reasons, /price impact (-?[\d.]+) bps \(limit (\d+)\)/);
   if (g) { $("gap").textContent = (+g[1]).toFixed(0) + " bps"; const r = Math.max(0, +g[1]) / +g[2]; $("gapbar").style.width = Math.min(100, r * 100) + "%"; $("gapbar").style.background = r > 1 ? "var(--red)" : "var(--g5)"; $("gapsub").textContent = `limit ${g[2]} bps · Jupiter quote vs CoinGecko price`; }
   if (im) { $("imp").textContent = (+im[1]).toFixed(0) + " bps"; const r = Math.max(0, +im[1]) / +im[2]; $("impbar").style.width = Math.min(100, r * 100) + "%"; $("impbar").style.background = r > 1 ? "var(--red)" : "var(--g5)"; $("impsub").textContent = `limit ${im[2]} bps · per sale`; }
-  $("sigtime").textContent = last ? ago(last.at) : "—";
+  $("sigtime").textContent = mkt ? ago(mkt.at) : "—";
 
   drawChart(entries);
 
@@ -350,12 +348,15 @@ function render(d) {
   const open = new Set([...document.querySelectorAll(".ev[open]")].map((e) => e.dataset.k));
   $("feed").innerHTML = entries.length ? [...entries].reverse().map((e) => {
     const key = e.at;
-    const steps = (e.reasons || []).map((r) => `<li class="${/^PASSED/.test(r) ? "ok" : /^BLOCKED/.test(r) ? "no" : ""}">${esc(tidy(r))}</li>`).join("");
+    const steps = (e.reasons || []).map((r) => `<li class="${/^PASSED/.test(r) ? "ok" : /^BLOCKED/.test(r) ? "no" : ""}">${linkify(esc(tidy(r)))}</li>`).join("");
     const srcs = (e.sources || []).map((x) => `<span class="src"><b>CG</b> ${esc(x.endpoint.replace(/\/onchain\/networks\/solana\//, "").replace(/[1-9A-HJ-NP-Za-km-z]{32,44}/g, (m) => short(m)))} · ${new Date(x.fetchedAt).toLocaleTimeString()}</span>`).join("");
     const eg = find(e.reasons, /gap (-?[\d.]+) bps/), ei = find(e.reasons, /price impact (-?[\d.]+) bps/);
     let headline = e.reasons?.[e.reasons.length - 1] || "";
     if (e.action === "sell") headline = `Sold ${big(e.sellTokens)} ${sym} · gap ${eg ? (+eg[1]).toFixed(0) : "?"} bps · impact ${ei ? (+ei[1]).toFixed(0) : "?"} bps${e.urgency > 1 ? " · urgency x" + e.urgency : ""}${(e.reasons || []).some((r) => /^Self-correct/.test(r)) ? " · self-corrected" : ""}`;
     else if (e.action === "blocked") headline = (e.reasons || []).filter((r) => /^BLOCKED/.test(r)).join(" · ") + (eg ? ` (gap ${(+eg[1]).toFixed(0)} bps)` : "");
+    const pay = (e.reasons || []).find((r) => /^Payout to owner/.test(r));
+    if (pay) headline = `Payout sent to owner · ${(pay.match(/(\d+) transfer/) || [0, "?"])[1]} transfer(s), USDC and leftovers returned`;
+    else if (/^https?:\/\//.test(headline)) headline = "Onchain transaction";
     headline = tidy(headline);
     return `<details class="ev" data-k="${esc(key)}" ${open.has(key) ? "open" : ""}><summary>
       <span class="mono" style="color:var(--faint)">#${e.round}</span>
@@ -411,12 +412,32 @@ function drawChart(entries) {
     <circle cx="${x(lastP.t)}" cy="${y(lastP.cum)}" r="4.5" style="fill:var(--panel)" stroke="#0FA866" stroke-width="2.2"/>`;
 }
 
+let lastJson = "";
 async function tick() {
-  try { const r = await fetch("/api/dashboard", { cache: "no-store" }); render(await r.json()); } catch (e) { console.error(e); }
+  try {
+    const r = await fetch("/api/dashboard", { cache: "no-store" });
+    const txt = await r.text();
+    if (txt === lastJson) return;
+    lastJson = txt;
+    render(JSON.parse(txt));
+  } catch (e) { console.error(e); }
+}
+function clock() {
+  if (!D) return;
+  const plan = D.plan || {}, s = D.state || {}, entries = D.entries || [];
+  if (plan.deadline) {
+    const ms = new Date(plan.deadline) - Date.now();
+    $("deadline").textContent = s.status === "done" ? "mission complete" : ms > 0 ? `deadline in ${Math.floor(ms / 60000)}m` : "deadline passed";
+  }
+  const last = entries[entries.length - 1];
+  if (last && plan.pollSeconds && s.status === "running") {
+    const n = Math.max(0, Math.round((new Date(last.at).getTime() + plan.pollSeconds * 1000 - Date.now()) / 1000));
+    $("c-next").textContent = `NEXT ROUND ${String(n).padStart(2, "0")}s`;
+  } else $("c-next").textContent = "NEXT ROUND —";
 }
 tick();
-setInterval(tick, 10000);
-setInterval(() => D && render(D), 1000);
+setInterval(tick, 5000);
+setInterval(clock, 1000);
 </script>
 </body>
 </html>

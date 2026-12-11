@@ -41,6 +41,17 @@
     return wallet;
   }
 
+  // Re-check the wallet right before signing: Phantom may have disconnected the site or switched accounts
+  async function ensureConnected() {
+    var p = provider();
+    if (!p) return connect();
+    var r = await p.connect();
+    var pk = (r && r.publicKey) || p.publicKey;
+    wallet = pk.toString();
+    paintWallet();
+    return wallet;
+  }
+
   function paintWallet() {
     var b = $("btn-wallet");
     if (!b) return;
@@ -164,6 +175,7 @@
     try {
       if (mode === "live") {
         if (!wallet) { msg.textContent = ""; $("st-3").className = ""; await connect(); return; }
+        await ensureConnected();
         body.owner = wallet;
         msg.textContent = "Building deposit transaction…";
         var d = await api("/api/mission/deposit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -189,7 +201,7 @@
   async function control(cmd) {
     var m = $("ctl-msg");
     try {
-      if (!wallet) await connect();
+      await ensureConnected();
       m.textContent = "Building transaction…";
       var r = await api("/api/actions/control?cmd=" + cmd, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: wallet }) });
       m.textContent = "Approve in your wallet…";
@@ -236,11 +248,3 @@
     if (location.hash === "#new") open();
   });
 })();
-// friendlier status words
-setInterval(function () {
-  var c = document.getElementById("c-status");
-  if (!c) return;
-  var map = { DONE: "MISSION COMPLETE", CANCELLED: "ABORTED", "NO PLAN": "NO MISSION", STOPPED: "AUTO-STOPPED" };
-  var t = c.textContent.trim();
-  if (map[t]) c.innerHTML = '<span class="dot"></span>' + map[t];
-}, 400);
