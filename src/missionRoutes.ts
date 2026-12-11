@@ -18,6 +18,7 @@ function readParams(body: any): Mission {
   const hours = Number(body.hours ?? 1);
   if (!mint) throw new Error("Token mint is required");
   new PublicKey(mint);
+  if (mint === USDC) throw new Error("Kage sells a token for USDC, so USDC itself cannot be the token. Paste the mint of the token you want to exit.");
   if (owner) new PublicKey(owner);
   if (!(amount > 0)) throw new Error("Amount must be above zero");
   if (!(hours > 0 && hours <= 24 * 14)) throw new Error("Deadline must be between a few minutes and 14 days");
@@ -56,6 +57,7 @@ export function mountMissions(app: Express) {
       const amount = Number(req.query.amount ?? 0);
       const owner = String(req.query.owner ?? "");
       new PublicKey(mint);
+      if (mint === USDC) throw new Error("Kage sells a token for USDC, so USDC itself cannot be the token. Paste the mint of the token you want to exit.");
       const [t, pl] = await Promise.all([getToken(mint), getTokenPools(mint)]);
       const a = t.data.data.attributes;
       const price = poolPrice(pl.data.data, mint) ?? Number(a.price_usd);
