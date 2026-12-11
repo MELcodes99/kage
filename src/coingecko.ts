@@ -56,3 +56,8 @@ export function getTopHolders(mint: string) {
 export function getOnchainPrice(mints: string[]) {
   return cg<any>(`/onchain/simple/networks/${NETWORK}/token_price/${mints.join(",")}`);
 }
+
+// Up to 30 tokens in one call: symbol, name, image, price
+export function getTokensMulti(mints: string[]) {
+  return cg<any>(`/onchain/networks/${NETWORK}/tokens/multi/${mints.slice(0, 30).join(",")}`);
+}

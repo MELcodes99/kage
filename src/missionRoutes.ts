@@ -1,9 +1,9 @@
 import type { Express } from "express";
 import { PublicKey } from "@solana/web3.js";
-import { getToken, getTokenPools } from "./coingecko.js";
+import { getToken, getTokenPools, getTokensMulti } from "./coingecko.js";
 import { poolPrice, viewPools } from "./planner.js";
 import { getQuote } from "./guard.js";
-import { loadAgent } from "./executor.js";
+import { loadAgent, connection } from "./executor.js";
 import { loadState } from "./state.js";
 import { cfg, newId, startMission, loadMission, type Mission } from "./mission.js";
 import { buildDepositTx, verifyDeposit, largestTokenAccount } from "./wallet.js";
@@ -148,6 +148,51 @@ export function mountMissions(app: Express) {
       p.mission.totalTokens = received;
       const m = await startMission(p.mission);
       res.json({ ok: true, mission: m });
+    } catch (e: any) {
+      res.status(400).json({ error: String(e.message ?? e) });
+    }
+  });
+
+  // Tokens in the connected wallet, priced and labelled with CoinGecko onchain data
+  app.get("/api/wallet/tokens", async (req, res) => {
+    try {
+      const owner = new PublicKey(String(req.query.owner ?? ""));
+      const programs = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"];
+      const held = new Map<string, number>();
+      for (const pid of programs) {
+        const r = await connection.getParsedTokenAccountsByOwner(owner, { programId: new PublicKey(pid) });
+        for (const a of r.value) {
+          const info = a.account.data.parsed.info;
+          const amt = Number(info.tokenAmount.amount) / 10 ** Number(info.tokenAmount.decimals);
+          if (amt > 0 && info.mint !== USDC) held.set(info.mint, (held.get(info.mint) ?? 0) + amt);
+        }
+      }
+      const mints = [...held.keys()];
+      const meta = new Map<string, any>();
+      for (let i = 0; i < mints.length; i += 30) {
+        try {
+          const r = await getTokensMulti(mints.slice(i, i + 30));
+          for (const t of r.data?.data ?? []) meta.set(t.attributes.address, t.attributes);
+        } catch {}
+      }
+      const tokens = mints
+        .map((mint) => {
+          const m = meta.get(mint);
+          const amount = held.get(mint)!;
+          const priceUsd = m?.price_usd ? Number(m.price_usd) : null;
+          return {
+            mint,
+            symbol: m?.symbol ?? mint.slice(0, 4) + "…",
+            name: m?.name ?? "Unknown token",
+            image: m?.image_url && m.image_url !== "missing.png" ? m.image_url : null,
+            amount,
+            priceUsd,
+            valueUsd: priceUsd ? amount * priceUsd : 0,
+            listed: !!m,
+          };
+        })
+        .sort((a, b) => b.valueUsd - a.valueUsd);
+      res.json({ tokens, source: "CoinGecko onchain /tokens/multi" });
     } catch (e: any) {
       res.status(400).json({ error: String(e.message ?? e) });
     }

@@ -37,7 +37,7 @@
     var pk = (r && r.publicKey) || p.publicKey;
     wallet = pk.toString();
     paintWallet();
-    if ($("mm").classList.contains("open")) refreshPreview();
+    if ($("mm").classList.contains("open")) { loadTokens(); refreshPreview(); }
     return wallet;
   }
 
@@ -87,7 +87,7 @@
       '<div class="steps3"><div id="st-1" class="on"><b>01</b>Connect</div><div id="st-2"><b>02</b>New Mission</div><div id="st-3"><b>03</b>Deploy Kage</div></div>' +
       '<div class="m-grid"><div>' +
       '<div class="fld"><label>Mode <span id="f-modenote"></span></label><div class="seg" id="f-mode"><button type="button" data-m="sim" class="on">Simulation</button><button type="button" data-m="live">Live · real swaps</button></div></div>' +
-      '<div class="fld"><label>Token mint <span id="f-sym"></span></label><input id="f-mint" placeholder="Paste the token mint address" spellcheck="false"></div>' +
+      '<div class="fld" id="f-tokfld"><label>Token <span id="f-sym"></span></label><div class="tok-list" id="f-tokens"></div><button type="button" class="tok-paste" id="f-paste">Paste a mint instead</button><input id="f-mint" class="hidden-mint" placeholder="Paste the token mint address" spellcheck="false"></div>' +
       '<div class="fld"><label>Amount to sell <span id="f-bal"></span></label><div class="inl"><input id="f-amt" type="number" min="0" step="any" placeholder="0"><button class="mini" id="f-max" type="button">MAX</button></div></div>' +
       '<div class="row2"><div class="fld"><label>Finish within</label><select id="f-hours"><option value="0.5">30 minutes</option><option value="1" selected>1 hour</option><option value="6">6 hours</option><option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div>' +
       '<div class="fld"><label>Max impact / sale</label><select id="f-imp"><option value="0.5">0.5%</option><option value="1">1%</option><option value="1.5" selected>1.5%</option><option value="2.5">2.5%</option><option value="5">5%</option></select></div></div>' +
@@ -103,6 +103,7 @@
     $("f-imp").addEventListener("change", refreshPreview);
     $("f-max").onclick = function () { if (preview && preview.balance) { $("f-amt").value = preview.balance; refreshPreview(); } else if (!wallet) connect(); };
     $("f-deploy").onclick = deploy;
+    $("f-paste").onclick = function () { $("f-tokfld").classList.add("show-mint"); $("f-mint").focus(); };
     document.querySelectorAll("#f-mode button").forEach(function (b) {
       b.onclick = function () {
         if (b.disabled) return;
@@ -122,7 +123,47 @@
     $("f-modenote").textContent = p.liveEnabled ? (mode === "live" ? "max $" + p.maxLiveUsd + " per mission" : "") : "live off on this server";
   }
 
-  function open() { $("mm").classList.add("open"); paintWallet(); setTimeout(function () { $("f-mint").focus(); }, 50); }
+  // ---------- token picker: reads the connected wallet, labels and prices via CoinGecko ----------
+  var tokens = [];
+  async function loadTokens() {
+    var box = $("f-tokens");
+    if (!box) return;
+    if (!wallet) {
+      box.innerHTML = '<div class="tok-empty">Connect your wallet to pick a token you hold. <button type="button" class="mini" id="f-tokconnect">Connect</button></div>';
+      $("f-tokconnect").onclick = connect;
+      return;
+    }
+    box.innerHTML = '<div class="tok-empty">Reading your wallet…</div>';
+    try {
+      var r = await api("/api/wallet/tokens?owner=" + wallet);
+      tokens = r.tokens || [];
+      if (!tokens.length) {
+        box.innerHTML = '<div class="tok-empty">No tokens to sell in this wallet (USDC is skipped). Paste a mint to run a simulation.</div>';
+        $("f-tokfld").classList.add("show-mint");
+        return;
+      }
+      box.innerHTML = tokens.map(function (t, i) {
+        var icon = t.image ? '<img src="' + esc(t.image) + '" alt="" loading="lazy" onerror="this.outerHTML=\'<span class=ph>' + esc(t.symbol.slice(0, 2)) + '</span>\'">' : '<span class="ph">' + esc(t.symbol.slice(0, 2)) + "</span>";
+        return '<div class="tok" data-i="' + i + '">' + icon + '<div><b>' + esc(t.symbol) + "</b><small>" + esc(t.name) + (t.listed ? "" : " · not on CoinGecko") + '</small></div><div class="v">' + num(t.amount) + "<small>" + (t.valueUsd ? usd(t.valueUsd) : "—") + "</small></div></div>";
+      }).join("");
+      box.querySelectorAll(".tok").forEach(function (row) {
+        row.onclick = function () {
+          var t = tokens[Number(row.dataset.i)];
+          box.querySelectorAll(".tok").forEach(function (x) { x.classList.toggle("on", x === row); });
+          $("f-mint").value = t.mint;
+          $("f-amt").value = t.amount;
+          refreshPreview();
+        };
+      });
+      var cur = $("f-mint").value.trim();
+      if (cur) box.querySelectorAll(".tok").forEach(function (row) { if (tokens[Number(row.dataset.i)].mint === cur) row.classList.add("on"); });
+    } catch (e) {
+      box.innerHTML = '<div class="tok-empty" style="color:var(--red)">' + esc(e.message) + "</div>";
+      $("f-tokfld").classList.add("show-mint");
+    }
+  }
+
+  function open() { $("mm").classList.add("open"); paintWallet(); loadTokens(); }
   function close() { $("mm").classList.remove("open"); }
 
   async function refreshPreview() {
