@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kage · Autonomous Exit Agent</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/mission.css">
+<script src="/mission.js"></script>
+<link rel="stylesheet" href="/theme.css">
+<script src="/theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F4F8F5; --panel:#FFFFFF; --line:#DDE9E1; --line2:#EAF2ED;
+  --ink:#08170F; --muted:#5E7468; --faint:#93A69B;
+  --g9:#032015; --g8:#063A25; --g6:#0A7A4B; --g5:#0FA866; --g4:#14D17F; --g2:#BDF5D8; --g1:#E7FBF0;
+  --red:#E5484D; --red1:#FDECEC; --amber:#C98A04; --amber1:#FFF6DD;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,monospace; --sans:"Space Grotesk",-apple-system,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);min-height:100vh;
+  background-image:linear-gradient(var(--line2) 1px,transparent 1px),linear-gradient(90deg,var(--line2) 1px,transparent 1px);
+  background-size:32px 32px;background-position:-1px -1px}
+.mono{font-family:var(--mono)}
+.label{font:500 10.5px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+
+/* top bar */
+.top{background:var(--g9);color:#fff;border-bottom:1px solid #0d4a31;position:sticky;top:0;z-index:5}
+.top-in{max-width:1440px;margin:0 auto;padding:14px 28px;display:flex;align-items:center;gap:22px}
+.brand{display:flex;align-items:center;gap:12px}
+.glyph{width:38px;height:38px;border:1px solid var(--g4);display:grid;place-items:center;font:600 20px/1 serif;color:var(--g4);
+  box-shadow:0 0 18px rgba(20,209,127,.35) inset,0 0 14px rgba(20,209,127,.25)}
+.brand b{font:700 18px/1 var(--sans);letter-spacing:.32em}
+.brand small{display:block;font:500 10px/1.4 var(--mono);letter-spacing:.18em;color:#8fd9b4;margin-top:3px}
+.chips{display:flex;gap:8px;margin-left:auto;align-items:center;flex-wrap:wrap}
+.chip{font:500 11px/1 var(--mono);letter-spacing:.08em;padding:7px 10px;border:1px solid #1c5a3f;color:#d6f5e5;text-transform:uppercase}
+.chip.on{border-color:var(--g4);color:var(--g4)}
+.chip.warn{border-color:#d9a92b;color:#ffd36b}
+.chip.bad{border-color:#ff7b7f;color:#ffb3b5}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--g4);margin-right:7px;vertical-align:1px;box-shadow:0 0 0 0 rgba(20,209,127,.7);animation:pulse 1.6s infinite}
+.chip.warn .dot{background:#ffd36b;animation:none}.chip.bad .dot{background:#ff7b7f;animation:none}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(20,209,127,.7)}70%{box-shadow:0 0 0 8px rgba(20,209,127,0)}100%{box-shadow:0 0 0 0 rgba(20,209,127,0)}}
+.ticker{border-top:1px solid #0d4a31;font:500 11px/1 var(--mono);color:#8fd9b4;letter-spacing:.06em}
+.ticker-in{max-width:1440px;margin:0 auto;padding:8px 28px;display:flex;gap:28px;white-space:nowrap;overflow:hidden}
+.ticker b{color:#fff;font-weight:500}
+
+/* layout */
+main{max-width:1440px;margin:0 auto;padding:24px 28px 40px;display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);position:relative;padding:20px 22px}
+.panel::before,.panel::after{content:"";position:absolute;width:10px;height:10px;border-color:var(--g5);border-style:solid}
+.panel::before{top:-1px;left:-1px;border-width:2px 0 0 2px}
+.panel::after{bottom:-1px;right:-1px;border-width:0 2px 2px 0}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.ph .label{color:var(--g6)}
+.s3{grid-column:span 3}.s4{grid-column:span 4}.s5{grid-column:span 5}.s6{grid-column:span 6}.s7{grid-column:span 7}.s8{grid-column:span 8}.s12{grid-column:span 12}
+@media(max-width:1100px){.s3,.s4,.s5,.s6,.s7,.s8{grid-column:span 12}}
+
+/* hero */
+.hero{display:flex;gap:28px;align-items:center}
+.ring{position:relative;width:170px;height:170px;flex:none}
+.ring svg{transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .c b{font:600 34px/1 var(--mono);letter-spacing:-.02em}
+.ring .c span{display:block;margin-top:6px}
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:18px 28px;flex:1}
+.kpi b{display:block;font:600 22px/1.2 var(--mono);margin-top:6px;letter-spacing:-.01em}
+.kpi small{font:400 11px/1 var(--mono);color:var(--faint)}
+
+.strip{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:24px;margin-top:22px;padding-top:18px;border-top:1px solid var(--line2)}
+.strip b{display:block;font:600 16px/1.2 var(--mono);margin-top:6px}
+/* compare */
+.cmp-row{margin-bottom:18px}
+.cmp-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.cmp-top b{font:600 26px/1 var(--mono)}
+.bar{height:10px;background:var(--line2);position:relative;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;display:block}
+.saved{margin-top:6px;padding:14px 16px;background:var(--g9);color:#fff;display:flex;justify-content:space-between;align-items:center}
+.saved b{font:600 24px/1 var(--mono);color:var(--g4)}
+.saved .label{color:#8fd9b4}
+.note{font:400 11px/1.5 var(--mono);color:var(--faint);margin-top:10px}
+
+/* chart */
+.chart{width:100%;height:300px;display:block}
+.legend{display:flex;gap:16px}
+.legend span{font:500 11px/1 var(--mono);color:var(--muted);display:flex;align-items:center;gap:6px}
+.legend i{width:10px;height:10px;display:inline-block}
+
+/* signals */
+.sig{border-top:1px solid var(--line2);padding:14px 0}
+.sig:first-of-type{border-top:0;padding-top:0}
+.sig-top{display:flex;justify-content:space-between;align-items:baseline}
+.sig-top b{font:600 18px/1 var(--mono)}
+.meter{height:6px;background:var(--line2);margin-top:10px;position:relative}
+.meter i{position:absolute;inset:0 auto 0 0;background:var(--g5)}
+.meter u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink)}
+.sub{font:400 11.5px/1.5 var(--mono);color:var(--muted);margin-top:6px}
+
+/* feed */
+.feed{max-height:640px;overflow:auto;margin:-4px -6px 0;padding:4px 6px}
+.ev{border:1px solid var(--line2);margin-bottom:10px;background:var(--panel)}
+.ev summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:58px 92px 1fr 110px 110px 70px;gap:12px;align-items:center;padding:12px 14px}
+.ev summary::-webkit-details-marker{display:none}
+.ev[open]{border-color:var(--g2)}
+.ev[open] summary{background:var(--g1)}
+.badge{font:600 10.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;padding:6px 8px;text-align:center}
+.b-sell{background:var(--g1);color:var(--g6);border:1px solid var(--g2)}
+.b-blocked,.b-stopped,.b-error{background:var(--red1);color:var(--red);border:1px solid #f7c9cb}
+.b-wait,.b-paused{background:var(--amber1);color:var(--amber);border:1px solid #f2dfa6}
+.b-done{background:var(--g9);color:var(--g4)}
+.why{font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.num{font:500 13px/1 var(--mono);text-align:right}
+.num small{display:block;font-size:10px;color:var(--faint);margin-top:4px;letter-spacing:.08em}
+.ev .body{padding:4px 14px 16px 84px;border-top:1px solid var(--line2)}
+.steps{list-style:none;counter-reset:s;margin-top:12px}
+.steps li{counter-increment:s;font:400 12.5px/1.5 var(--mono);padding:5px 0 5px 34px;position:relative;color:#203a2d}
+.steps li::before{content:counter(s,decimal-leading-zero);position:absolute;left:0;top:5px;color:var(--g5);font-weight:600}
+.steps li.ok{color:var(--g6);font-weight:600}.steps li.no{color:var(--red);font-weight:600}
+.srcs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.src{font:400 10.5px/1 var(--mono);padding:6px 8px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.src b{color:var(--g6);font-weight:600}
+a{color:var(--g6)}
+.tx{font:500 11px/1 var(--mono);text-decoration:none;border-bottom:1px solid var(--g2)}
+
+/* plan + control */
+.kv{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px dashed var(--line)}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--muted);font:400 12px/1.4 var(--mono)}
+.kv b{font:500 12.5px/1.4 var(--mono);text-align:right}
+.btn{display:block;text-align:center;padding:12px;font:600 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;text-decoration:none;margin-top:10px;border:1px solid var(--g6)}
+.btn.pri{background:var(--g6);color:#fff}
+.btn.pri:hover{background:var(--g8)}
+.btn.sec{color:var(--g6);background:#fff}
+.code{font:400 11px/1.5 var(--mono);background:var(--bg);border:1px solid var(--line);padding:10px;word-break:break-all;color:var(--muted);margin-top:10px}
+.empty{font:400 12px/1.5 var(--mono);color:var(--faint);padding:20px 0;text-align:center}
+footer{max-width:1440px;margin:0 auto;padding:0 28px 32px;display:flex;justify-content:space-between;font:400 11.5px/1.5 var(--mono);color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <div class="brand"><img src="/icon.svg" alt="Kage" width="40" height="40" style="display:block"><div><b>KAGE</b><small>AUTONOMOUS EXIT AGENT · SOLANA</small></div></div>
+    <div class="chips">
+      <span class="chip" id="c-status"><span class="dot"></span>—</span>
+      <span class="chip" id="c-mode">—</span>
+      <span class="chip">SOLANA MAINNET</span>
+      <span class="chip" id="c-next">NEXT ROUND —</span>
+    </div>
+  </div>
+  <div class="ticker"><div class="ticker-in" id="ticker"></div></div>
+</header>
+
+<main>
+  <section class="panel s7">
+    <div class="ph"><span class="label">Exit progress</span><span class="label" id="deadline">—</span></div>
+    <div class="hero">
+      <div class="ring">
+        <svg width="170" height="170"><circle cx="85" cy="85" r="74" fill="none" style="stroke:var(--line2)" stroke-width="10"/>
+          <circle id="ring" cx="85" cy="85" r="74" fill="none" stroke="#0FA866" stroke-width="10" stroke-dasharray="465" stroke-dashoffset="465" style="transition:stroke-dashoffset .8s"/></svg>
+        <div class="c"><div><b id="pct">0%</b><span class="label">sold</span></div></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><span class="label">Tokens left</span><b id="left">—</b><small id="leftsub"></small></div>
+        <div class="kpi"><span class="label">USD received</span><b id="recv">—</b><small id="recvsub"></small></div>
+        <div class="kpi"><span class="label">Sales executed</span><b id="sales">—</b><small id="salessub"></small></div>
+        <div class="kpi"><span class="label">Guard blocks</span><b id="blocks">—</b><small>quotes refused</small></div>
+      </div>
+    </div>
+    <div class="strip">
+      <div><span class="label">Start price</span><b id="p0">—</b></div>
+      <div><span class="label">Market now</span><b id="p1">—</b></div>
+      <div><span class="label">Drift vs start</span><b id="drift">—</b><div class="meter"><i id="driftbar"></i></div><div class="sub" id="driftsub"></div></div>
+    </div>
+  </section>
+
+  <section class="panel s5">
+    <div class="ph"><span class="label">Dump vs Kage</span><span class="label">same yardstick</span></div>
+    <div class="cmp-row">
+      <div class="cmp-top"><span class="label">Dump all at once</span><b id="dump" style="color:var(--red)">—</b></div>
+      <div class="bar"><i id="dumpbar" style="background:var(--red);width:0"></i></div>
+      <div class="sub" id="dumpsub"></div>
+    </div>
+    <div class="cmp-row">
+      <div class="cmp-top"><span class="label">Kage execution cost</span><b id="kage" style="color:var(--g5)">—</b></div>
+      <div class="bar"><i id="kagebar" style="background:var(--g5);width:0"></i></div>
+      <div class="sub" id="kagesub"></div>
+    </div>
+    <div class="saved"><span class="label">Kept vs dumping</span><b id="saved">—</b></div>
+    <div class="note">Both measured against the CoinGecko price at the moment of each quote. Dump = one real Jupiter quote for the full bag, never executed.</div>
+  </section>
+
+  <section class="panel s8">
+    <div class="ph"><span class="label">Execution timeline</span>
+      <div class="legend"><span><i style="background:#0FA866"></i>cumulative USD</span><span><i style="background:var(--g2)"></i>per sale</span><span><i style="background:#E5484D"></i>blocked</span></div></div>
+    <svg class="chart" id="chart" viewBox="0 0 800 300" preserveAspectRatio="none"></svg>
+  </section>
+
+  <section class="panel s4">
+    <div class="ph"><span class="label">Agent signals</span><span class="label" id="sigtime">—</span></div>
+    <div class="sig"><div class="sig-top"><span class="label">Radar urgency</span><b id="urg">—</b></div>
+      <div class="meter"><i id="urgbar"></i></div><div class="sub" id="urgsub"></div></div>
+    <div class="sig"><div class="sig-top"><span class="label">Sell pressure</span><b id="press">—</b></div>
+      <div class="meter"><i id="pressbar"></i><u style="left:66.6%"></u></div><div class="sub" id="presssub"></div></div>
+    <div class="sig"><div class="sig-top"><span class="label">Guard · gap vs market</span><b id="gap">—</b></div>
+      <div class="meter"><i id="gapbar"></i></div><div class="sub" id="gapsub"></div></div>
+    <div class="sig"><div class="sig-top"><span class="label">Guard · price impact</span><b id="imp">—</b></div>
+      <div class="meter"><i id="impbar"></i></div><div class="sub" id="impsub"></div></div>
+  </section>
+
+  <section class="panel s8">
+    <div class="ph"><span class="label">Decision feed · every step traced to data</span><span class="label" id="feedcount">—</span></div>
+    <div class="feed" id="feed"></div>
+  </section>
+
+  <aside class="s4" style="display:grid;gap:16px;align-content:start">
+    <section class="panel">
+      <div class="ph"><span class="label">Exit plan</span></div>
+      <div id="plan"></div>
+    </section>
+    <section class="panel">
+      <div class="ph"><span class="label">Owner control · Blink</span></div>
+      <div class="sub" style="margin-top:0">Pause, resume or cancel from any Blink-enabled wallet. Only the owner's signature changes state, verified onchain.</div>
+      <a class="btn pri" id="dial" target="_blank" rel="noopener">Open control Blink</a>
+      <div class="code" id="blinkurl"></div>
+    </section>
+  </aside>
+</main>
+
+<footer>
+  <span>影 Kage · autonomous, grounded, onchain</span>
+  <span>Market data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a></span>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const usd = (v, d = 2) => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const big = (v) => Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 0 });
+const short = (a) => (a ? a.slice(0, 4) + "…" + a.slice(-4) : "—");
+const pct = (v) => (v >= 0 ? "-" : "+") + Math.abs(v).toFixed(2) + "%";
+const ago = (t) => { const s = Math.max(0, (Date.now() - new Date(t)) / 1000); return s < 60 ? Math.floor(s) + "s ago" : s < 3600 ? Math.floor(s / 60) + "m ago" : Math.floor(s / 3600) + "h ago"; };
+const tidy = (r) => String(r).replace(/\d+\.\d{8,}/g, (m) => Number(m).toPrecision(6));
+const find = (reasons, re) => { for (const r of reasons || []) { const m = r.match(re); if (m) return m; } return null; };
+let D = null;
+
+function render(d) {
+  D = d;
+  const s = d.state || {}, plan = d.plan || {}, entries = d.entries || [], b = d.benchmark, k = d.score;
+  const sym = b?.symbol || "TOKEN";
+  const status = (s.status || "no plan").toUpperCase();
+  const cs = $("c-status");
+  cs.className = "chip " + (s.status === "running" ? "on" : s.status === "paused" ? "warn" : ["stopped", "cancelled"].includes(s.status) ? "bad" : "on");
+  cs.innerHTML = `<span class="dot"></span>${status}`;
+  $("c-mode").textContent = (d.mode || "sim") === "live" ? "LIVE · REAL SWAPS" : "SIM · LIVE MARKET DATA";
+  $("c-mode").className = "chip " + (d.mode === "live" ? "warn" : "");
+
+  const sold = s.totalTokens ? 100 - (s.remainingTokens / s.totalTokens) * 100 : 0;
+  $("pct").textContent = sold.toFixed(1) + "%";
+  $("ring").style.strokeDashoffset = 465 - (465 * Math.min(100, sold)) / 100;
+  $("left").textContent = big(s.remainingTokens);
+  $("leftsub").textContent = `${sym} of ${big(s.totalTokens)}`;
+  const sells = entries.filter((e) => e.action === "sell");
+  const blocks = entries.filter((e) => e.action === "blocked");
+  $("recv").textContent = usd(sells.reduce((a, e) => a + (e.receivedUsd || 0), 0));
+  $("recvsub").textContent = sells.length ? `avg ${usd(sells.reduce((a, e) => a + (e.receivedUsd || 0), 0) / sells.length)} per sale` : "";
+  $("sales").textContent = sells.length;
+  $("salessub").textContent = `${s.round || 0} rounds run`;
+  $("blocks").textContent = blocks.length;
+
+  if (plan.deadline) {
+    const ms = new Date(plan.deadline) - Date.now();
+    $("deadline").textContent = ms > 0 ? `deadline in ${Math.floor(ms / 60000)}m` : "deadline passed";
+  }
+  const last = entries[entries.length - 1];
+  if (last && plan.pollSeconds && s.status === "running") {
+    const n = Math.max(0, Math.round((new Date(last.at).getTime() + plan.pollSeconds * 1000 - Date.now()) / 1000));
+    $("c-next").textContent = `NEXT ROUND ${n}s`;
+  } else $("c-next").textContent = "NEXT ROUND —";
+
+  // price drift
+  const lpN = find(last?.reasons, /Price \$([\d.e-]+)/);
+  if (s.startPriceUsd) {
+    $("p0").textContent = "$" + Number(s.startPriceUsd).toPrecision(5);
+    if (lpN) {
+      const now = Number(lpN[1]); const dr = ((now - s.startPriceUsd) / s.startPriceUsd) * 100;
+      $("p1").textContent = "$" + now.toPrecision(5);
+      $("drift").textContent = (dr >= 0 ? "+" : "") + dr.toFixed(2) + "%";
+      $("drift").style.color = dr < 0 ? "var(--red)" : "var(--g6)";
+      const r = Math.max(0, -dr) / (plan.stopDropPct || 20);
+      $("driftbar").style.width = Math.min(100, r * 100) + "%";
+      $("driftbar").style.background = r > 0.7 ? "var(--red)" : r > 0.4 ? "var(--amber)" : "var(--g5)";
+      $("driftsub").textContent = `auto-stop at -${plan.stopDropPct}%`;
+    }
+  }
+  // compare
+  if (b) {
+    $("dump").textContent = pct(b.dumpLossPct);
+    $("dumpsub").textContent = `${usd(b.dumpReceivedUsd)} of ${usd(b.marketValueUsd)} · impact ${b.jupImpactBps.toFixed(0)} bps`;
+    const max = Math.max(b.dumpLossPct, k?.costPct || 0, 1);
+    $("dumpbar").style.width = (Math.max(0, b.dumpLossPct) / max) * 100 + "%";
+    if (k && k.costPct != null) {
+      $("kage").textContent = pct(k.costPct);
+      $("kagebar").style.width = (Math.max(0, k.costPct) / max) * 100 + "%";
+      $("kagesub").textContent = `${usd(k.received)} of ${usd(k.marketUsd)} over ${k.sales} sales`;
+      const kept = ((b.dumpLossPct - k.costPct) / 100) * b.marketValueUsd;
+      $("saved").textContent = (kept >= 0 ? "+" : "-") + usd(Math.abs(kept));
+    } else { $("kage").textContent = "n/a"; $("kagesub").textContent = "waiting for first sale"; $("saved").textContent = "—"; }
+  }
+
+  // ticker
+  const lp = find(last?.reasons, /Price \$([\d.e-]+)/);
+  const lt = find(last?.reasons, /Recent trades: \$(\d+) sold vs \$(\d+) bought/);
+  const dp = find(last?.reasons, /Deepest pool (.+?): \$(\d+) liquidity, max sale \$([\d.]+)/);
+  $("ticker").innerHTML = [
+    `${sym} <b>${lp ? "$" + Number(lp[1]).toPrecision(5) : "—"}</b>`,
+    `DEEPEST POOL <b>${dp ? esc(dp[1]) + " · " + usd(dp[2], 0) : "—"}</b>`,
+    `MAX SAFE SALE <b>${dp ? usd(dp[3]) : "—"}</b>`,
+    `FLOW <b>${lt ? usd(lt[1], 0) + " sold / " + usd(lt[2], 0) + " bought" : "—"}</b>`,
+    `LAST DECISION <b>${last ? last.action.toUpperCase() + " · " + ago(last.at) : "—"}</b>`,
+    `SOURCES <b>COINGECKO ONCHAIN · JUPITER</b>`,
+  ].join("");
+
+  // signals
+  const u = last?.urgency || 1;
+  $("urg").textContent = "x" + u;
+  $("urgbar").style.width = Math.min(100, ((u - 1) / 1) * 100 + 8) + "%";
+  $("urgbar").style.background = u > 1 ? "var(--amber)" : "var(--g5)";
+  const hr = find(last?.reasons, /Top .*holders.*|Top holders.*/);
+  $("urgsub").textContent = hr ? hr[0] : "—";
+  if (lt) {
+    const sv = +lt[1], bv = +lt[2], ratio = bv ? sv / bv : 0;
+    $("press").textContent = ratio.toFixed(2) + "x";
+    $("pressbar").style.width = Math.min(100, (ratio / 3) * 100) + "%";
+    $("pressbar").style.background = ratio > 2 ? "var(--red)" : "var(--g5)";
+    $("presssub").textContent = `sells/buys in deepest pool · speeds up above 2.0x`;
+  }
+  const lastQ = [...entries].reverse().find((e) => find(e.reasons, /gap (-?[\d.]+) bps/));
+  const g = find(lastQ?.reasons, /gap (-?[\d.]+) bps \(limit (\d+)\)/);
+  const im = find(lastQ?.reasons, /price impact (-?[\d.]+) bps \(limit (\d+)\)/);
+  if (g) { $("gap").textContent = (+g[1]).toFixed(0) + " bps"; const r = Math.max(0, +g[1]) / +g[2]; $("gapbar").style.width = Math.min(100, r * 100) + "%"; $("gapbar").style.background = r > 1 ? "var(--red)" : "var(--g5)"; $("gapsub").textContent = `limit ${g[2]} bps · Jupiter quote vs CoinGecko price`; }
+  if (im) { $("imp").textContent = (+im[1]).toFixed(0) + " bps"; const r = Math.max(0, +im[1]) / +im[2]; $("impbar").style.width = Math.min(100, r * 100) + "%"; $("impbar").style.background = r > 1 ? "var(--red)" : "var(--g5)"; $("impsub").textContent = `limit ${im[2]} bps · per sale`; }
+  $("sigtime").textContent = last ? ago(last.at) : "—";
+
+  drawChart(entries);
+
+  // feed
+  $("feedcount").textContent = `${entries.length} decisions`;
+  const open = new Set([...document.querySelectorAll(".ev[open]")].map((e) => e.dataset.k));
+  $("feed").innerHTML = entries.length ? [...entries].reverse().map((e) => {
+    const key = e.at;
+    const steps = (e.reasons || []).map((r) => `<li class="${/^PASSED/.test(r) ? "ok" : /^BLOCKED/.test(r) ? "no" : ""}">${esc(tidy(r))}</li>`).join("");
+    const srcs = (e.sources || []).map((x) => `<span class="src"><b>CG</b> ${esc(x.endpoint.replace(/\/onchain\/networks\/solana\//, "").replace(/[1-9A-HJ-NP-Za-km-z]{32,44}/g, (m) => short(m)))} · ${new Date(x.fetchedAt).toLocaleTimeString()}</span>`).join("");
+    const eg = find(e.reasons, /gap (-?[\d.]+) bps/), ei = find(e.reasons, /price impact (-?[\d.]+) bps/);
+    let headline = e.reasons?.[e.reasons.length - 1] || "";
+    if (e.action === "sell") headline = `Sold ${big(e.sellTokens)} ${sym} · gap ${eg ? (+eg[1]).toFixed(0) : "?"} bps · impact ${ei ? (+ei[1]).toFixed(0) : "?"} bps${e.urgency > 1 ? " · urgency x" + e.urgency : ""}${(e.reasons || []).some((r) => /^Self-correct/.test(r)) ? " · self-corrected" : ""}`;
+    else if (e.action === "blocked") headline = (e.reasons || []).filter((r) => /^BLOCKED/.test(r)).join(" · ") + (eg ? ` (gap ${(+eg[1]).toFixed(0)} bps)` : "");
+    headline = tidy(headline);
+    return `<details class="ev" data-k="${esc(key)}" ${open.has(key) ? "open" : ""}><summary>
+      <span class="mono" style="color:var(--faint)">#${e.round}</span>
+      <span class="badge b-${e.action}">${e.action}</span>
+      <span class="why">${esc(headline)}</span>
+      <span class="num">${e.sellUsd ? usd(e.sellUsd) : "—"}<small>PLANNED</small></span>
+      <span class="num">${e.receivedUsd ? usd(e.receivedUsd) : "—"}<small>RECEIVED</small></span>
+      <span class="num" style="font-size:11px;color:var(--faint)">${new Date(e.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+    </summary><div class="body"><ol class="steps">${steps}</ol><div class="srcs">${srcs}</div>
+      ${e.signature ? `<div style="margin-top:12px"><a class="tx" href="https://solscan.io/tx/${esc(e.signature)}" target="_blank">VIEW TX ON SOLSCAN ↗</a></div>` : ""}</div></details>`;
+  }).join("") : `<div class="empty">No decisions yet. Kage will log its first round here.</div>`;
+
+  // plan
+  $("plan").innerHTML = [
+    ["Token", `${sym} · ${short(plan.mint)}`],
+    ["Receive", short(plan.quote)],
+    ["Max impact / sale", (plan.maxImpactBps / 100).toFixed(2) + "%"],
+    ["Max gap vs market", (plan.maxGapBps / 100).toFixed(2) + "%"],
+    ["Stop if price drops", plan.stopDropPct + "%"],
+    ["Round every", plan.pollSeconds + "s"],
+    ["Deadline", plan.deadline ? new Date(plan.deadline).toLocaleString() : "—"],
+    ["Owner", short(plan.owner)],
+  ].map(([k2, v]) => `<div class="kv"><span>${k2}</span><b>${esc(v)}</b></div>`).join("");
+
+  const base = (plan.publicUrl || location.origin).replace(/\/$/, "");
+  const action = `${base}/api/actions/control`;
+  $("blinkurl").textContent = action;
+  $("dial").href = `https://dial.to/?action=solana-action:${encodeURIComponent(action)}`;
+}
+
+function drawChart(entries) {
+  const W = 800, H = 300, P = 28;
+  const pts = entries.filter((e) => e.action === "sell" || e.action === "blocked");
+  const svg = $("chart");
+  if (!pts.length) { svg.innerHTML = `<text x="400" y="150" text-anchor="middle" font-family="JetBrains Mono" font-size="12" style="fill:var(--faint)">waiting for first sale</text>`; return; }
+  let cum = 0;
+  const series = pts.map((e) => { if (e.action === "sell") cum += e.receivedUsd || 0; return { t: new Date(e.at).getTime(), cum, v: e.action === "sell" ? e.receivedUsd || 0 : 0, blocked: e.action === "blocked" }; });
+  const t0 = series[0].t, t1 = Math.max(series[series.length - 1].t, t0 + 1);
+  const maxC = Math.max(cum, 1), maxV = Math.max(...series.map((x) => x.v), 1);
+  const x = (t) => P + ((t - t0) / (t1 - t0)) * (W - P * 2);
+  const y = (v) => H - P - (v / maxC) * (H - P * 2);
+  const bw = Math.max(3, Math.min(14, (W - P * 2) / series.length - 3));
+  let grid = "";
+  for (let i = 0; i <= 4; i++) { const yy = P + (i * (H - P * 2)) / 4; grid += `<line x1="${P}" x2="${W - P}" y1="${yy}" y2="${yy}" style="stroke:var(--line2)"/><text x="${W - P + 4}" y="${yy + 3}" font-family="JetBrains Mono" font-size="9" style="fill:var(--faint)">${usd(maxC * (1 - i / 4), 0)}</text>`; }
+  const bars = series.map((s) => s.blocked
+    ? `<rect x="${x(s.t) - 1.5}" y="${H - P - 14}" width="3" height="14" fill="#E5484D"/>`
+    : `<rect x="${x(s.t) - bw / 2}" y="${H - P - (s.v / maxV) * 60}" width="${bw}" height="${(s.v / maxV) * 60}" style="fill:var(--g2)"/>`).join("");
+  const line = series.map((s, i) => `${i ? "L" : "M"}${x(s.t).toFixed(1)},${y(s.cum).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(series[series.length - 1].t).toFixed(1)},${H - P} L${x(t0).toFixed(1)},${H - P} Z`;
+  const lastP = series[series.length - 1];
+  svg.innerHTML = `<defs><linearGradient id="gA" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#14D17F" stop-opacity=".28"/><stop offset="1" stop-color="#14D17F" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${bars}<path d="${area}" fill="url(#gA)"/><path d="${line}" fill="none" stroke="#0FA866" stroke-width="2.2"/>
+    <circle cx="${x(lastP.t)}" cy="${y(lastP.cum)}" r="4.5" style="fill:var(--panel)" stroke="#0FA866" stroke-width="2.2"/>`;
+}
+
+async function tick() {
+  try { const r = await fetch("/api/dashboard", { cache: "no-store" }); render(await r.json()); } catch (e) { console.error(e); }
+}
+tick();
+setInterval(tick, 10000);
+setInterval(() => D && render(D), 1000);
+</script>
+</body>
+</html>

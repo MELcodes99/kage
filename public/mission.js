@@ -1,0 +1,213 @@
+// Kage mission flow: Connect -> New Mission -> Deploy Kage
+(function () {
+  var W3 = "https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/lib/index.iife.min.js";
+  var wallet = null; // base58 address
+  var preview = null;
+  var timer = null;
+  var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
+  var usd = function (v, d) { return "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); };
+  var num = function (v) { return Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 4 }); };
+  var short = function (a) { return a ? a.slice(0, 4) + "…" + a.slice(-4) : ""; };
+  var $ = function (id) { return document.getElementById(id); };
+
+  function provider() {
+    if (window.phantom && window.phantom.solana) return window.phantom.solana;
+    if (window.solflare && window.solflare.isSolflare) return window.solflare;
+    if (window.backpack && window.backpack.solana) return window.backpack.solana;
+    return window.solana || null;
+  }
+
+  function loadWeb3() {
+    return new Promise(function (ok, fail) {
+      if (window.solanaWeb3) return ok(window.solanaWeb3);
+      var s = document.createElement("script");
+      s.src = W3; s.onload = function () { ok(window.solanaWeb3); }; s.onerror = function () { fail(new Error("Could not load Solana library")); };
+      document.head.appendChild(s);
+    });
+  }
+
+  async function connect() {
+    var p = provider();
+    if (!p) { alert("No Solana wallet found. Install Phantom, Solflare or Backpack, then reload."); return null; }
+    var r = await p.connect();
+    var pk = (r && r.publicKey) || p.publicKey;
+    wallet = pk.toString();
+    paintWallet();
+    if ($("mm").classList.contains("open")) refreshPreview();
+    return wallet;
+  }
+
+  function paintWallet() {
+    var b = $("btn-wallet");
+    if (!b) return;
+    b.textContent = wallet ? "● " + short(wallet) : "Connect";
+    b.classList.toggle("on", !!wallet);
+    var s1 = $("st-1");
+    if (s1) s1.className = wallet ? "done" : "on";
+  }
+
+  async function signAndSend(base64) {
+    var web3 = await loadWeb3();
+    var tx = web3.Transaction.from(Uint8Array.from(atob(base64), function (c) { return c.charCodeAt(0); }));
+    var r = await provider().signAndSendTransaction(tx);
+    return typeof r === "string" ? r : r.signature;
+  }
+
+  async function api(path, opts) {
+    var r = await fetch(path, opts);
+    var j = await r.json().catch(function () { return {}; });
+    if (!r.ok) throw new Error(j.error || j.message || "Request failed (" + r.status + ")");
+    return j;
+  }
+
+  // ---------- modal ----------
+  function buildModal() {
+    var bg = document.createElement("div");
+    bg.className = "modal-bg"; bg.id = "mm";
+    bg.innerHTML =
+      '<div class="modal">' +
+      '<div class="m-head"><div><span class="label" style="color:var(--g6)">影 Kage</span><h2>New Mission</h2>' +
+      '<p>Tell Kage what to sell and the limits it must respect. It does the rest on its own.</p></div>' +
+      '<button class="m-x" id="mm-x">ESC ✕</button></div>' +
+      '<div class="steps3"><div id="st-1" class="on"><b>01</b>Connect</div><div id="st-2"><b>02</b>New Mission</div><div id="st-3"><b>03</b>Deploy Kage</div></div>' +
+      '<div class="m-grid"><div>' +
+      '<div class="fld"><label>Token mint <span id="f-sym"></span></label><input id="f-mint" placeholder="Paste the token mint address" spellcheck="false"></div>' +
+      '<div class="fld"><label>Amount to sell <span id="f-bal"></span></label><div class="inl"><input id="f-amt" type="number" min="0" step="any" placeholder="0"><button class="mini" id="f-max" type="button">MAX</button></div></div>' +
+      '<div class="row2"><div class="fld"><label>Finish within</label><select id="f-hours"><option value="0.5">30 minutes</option><option value="1" selected>1 hour</option><option value="6">6 hours</option><option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div>' +
+      '<div class="fld"><label>Max impact / sale</label><select id="f-imp"><option value="0.5">0.5%</option><option value="1">1%</option><option value="1.5" selected>1.5%</option><option value="2.5">2.5%</option><option value="5">5%</option></select></div></div>' +
+      '<div class="fld"><label>Auto-stop if price drops</label><select id="f-stop"><option value="10">10%</option><option value="20" selected>20%</option><option value="35">35%</option><option value="50">50%</option></select>' +
+      '<div class="hint">Kage refuses any quote more than 3% below the CoinGecko market price.</div></div>' +
+      '</div><div><div class="pv" id="pv"><div class="pv-empty">Paste a token mint to see liquidity and what dumping would cost.</div></div>' +
+      '<button class="deploy" id="f-deploy" disabled>Deploy Kage</button><div class="m-msg" id="f-msg"></div></div></div></div>';
+    document.body.appendChild(bg);
+    bg.addEventListener("click", function (e) { if (e.target === bg) close(); });
+    $("mm-x").onclick = close;
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") close(); });
+    ["f-mint", "f-amt", "f-imp"].forEach(function (id) { $(id).addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(refreshPreview, 450); }); });
+    $("f-imp").addEventListener("change", refreshPreview);
+    $("f-max").onclick = function () { if (preview && preview.balance) { $("f-amt").value = preview.balance; refreshPreview(); } else if (!wallet) connect(); };
+    $("f-deploy").onclick = deploy;
+  }
+
+  function open() { $("mm").classList.add("open"); paintWallet(); setTimeout(function () { $("f-mint").focus(); }, 50); }
+  function close() { $("mm").classList.remove("open"); }
+
+  async function refreshPreview() {
+    var mint = $("f-mint").value.trim();
+    var amt = Number($("f-amt").value || 0);
+    var msg = $("f-msg"); msg.textContent = ""; msg.className = "m-msg";
+    if (mint.length < 32) { $("pv").innerHTML = '<div class="pv-empty">Paste a token mint to see liquidity and what dumping would cost.</div>'; $("f-deploy").disabled = true; return; }
+    $("pv").innerHTML = '<div class="pv-empty">Reading CoinGecko onchain data…</div>';
+    try {
+      var q = "/api/mission/preview?mint=" + encodeURIComponent(mint) + "&amount=" + amt + (wallet ? "&owner=" + wallet : "");
+      var p = await api(q);
+      preview = p;
+      $("f-sym").textContent = p.symbol || "";
+      $("f-bal").textContent = p.balance != null ? "wallet: " + num(p.balance) : "";
+      var imp = Number($("f-imp").value) / 100;
+      var cap = p.deepestPool ? (p.deepestPool.tokenSideUsd * imp) / (1 - imp) : 0;
+      var value = amt * p.priceUsd;
+      var sales = cap > 0 ? Math.max(1, Math.ceil(value / cap)) : 0;
+      var html =
+        '<div class="pv-title"><b>' + esc(p.symbol) + '</b><span class="label">' + esc(p.name || "") + "</span></div>" +
+        '<div class="pv-row"><span>Market price</span><b>$' + Number(p.priceUsd).toPrecision(5) + "</b></div>" +
+        '<div class="pv-row"><span>Pool liquidity</span><b>' + usd(p.liquidityUsd, 0) + "</b></div>" +
+        '<div class="pv-row"><span>Deepest pool</span><b>' + esc(p.deepestPool ? p.deepestPool.name : "none") + "</b></div>" +
+        '<div class="pv-row"><span>Max safe sale at ' + (imp * 100) + "%</span><b>" + usd(cap) + "</b></div>" +
+        (amt > 0 ? '<div class="pv-row"><span>Bag value</span><b>' + usd(value) + "</b></div>" + '<div class="pv-row"><span>Est. sales needed</span><b>' + sales + "</b></div>" : "");
+      if (p.dump) html += '<div class="pv-dump"><span class="label">Dump it all at once</span><div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px"><b>-' + p.dump.lossPct.toFixed(2) + '%</b><span class="mono" style="font-size:12px">' + usd(p.dump.receivedUsd) + " of " + usd(p.dump.valueUsd) + "</span></div><p>Real Jupiter quote, not executed. Kage splits the sale to avoid most of this.</p></div>";
+      html += '<div class="hint" style="margin-top:10px">' + (p.mode === "live" ? "LIVE: you sign one deposit to Kage's agent wallet. Proceeds and leftovers return to you when the mission ends." : "SIM: real market data and real quotes, no swaps and no deposit.") + "</div>";
+      $("pv").innerHTML = html;
+      var ok = amt > 0 && p.deepestPool && (p.mode !== "live" || !wallet || p.balance >= amt);
+      $("f-deploy").disabled = !ok;
+      $("f-deploy").textContent = p.mode === "live" ? (wallet ? "Deploy Kage" : "Connect to deploy") : "Deploy Kage · simulation";
+      if (p.mode === "live" && wallet && p.balance < amt) { msg.textContent = "Your wallet holds less than this amount."; msg.className = "m-msg err"; }
+      $("st-2").className = amt > 0 ? "done" : "on";
+    } catch (e) {
+      $("pv").innerHTML = '<div class="pv-empty" style="color:var(--red)">' + esc(e.message) + "</div>";
+      $("f-deploy").disabled = true;
+    }
+  }
+
+  async function deploy() {
+    var msg = $("f-msg"), btn = $("f-deploy");
+    var body = { owner: wallet || "", mint: $("f-mint").value.trim(), amount: Number($("f-amt").value), hours: Number($("f-hours").value), maxImpactPct: Number($("f-imp").value), stopDropPct: Number($("f-stop").value) };
+    btn.disabled = true; msg.className = "m-msg"; $("st-3").className = "on";
+    try {
+      if (preview && preview.mode === "live") {
+        if (!wallet) { msg.textContent = ""; $("st-3").className = ""; await connect(); return; }
+        body.owner = wallet;
+        msg.textContent = "Building deposit transaction…";
+        var d = await api("/api/mission/deposit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+        msg.textContent = "Approve the deposit in your wallet…";
+        var sig = await signAndSend(d.transaction);
+        msg.textContent = "Deposit sent. Verifying onchain…";
+        await api("/api/mission/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ missionId: d.missionId, signature: sig }) });
+      } else {
+        msg.textContent = "Deploying Kage…";
+        await api("/api/mission/deploy-sim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      }
+      $("st-3").className = "done";
+      msg.textContent = "Kage deployed. Mission running."; msg.className = "m-msg ok";
+      setTimeout(function () { close(); location.reload(); }, 900);
+    } catch (e) {
+      msg.textContent = e.message; msg.className = "m-msg err"; btn.disabled = false;
+    }
+  }
+
+  // ---------- owner controls (same verified path as the Blink) ----------
+  async function control(cmd) {
+    var m = $("ctl-msg");
+    try {
+      if (!wallet) await connect();
+      m.textContent = "Building transaction…";
+      var r = await api("/api/actions/control?cmd=" + cmd, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: wallet }) });
+      m.textContent = "Approve in your wallet…";
+      var sig = await signAndSend(r.transaction);
+      m.textContent = "Verifying signature onchain…";
+      var done = await api(r.links.next.href, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ account: wallet, signature: sig }) });
+      m.textContent = done.description || "Done.";
+    } catch (e) { m.textContent = e.message; }
+  }
+
+  function addControls() {
+    var dial = $("dial");
+    if (!dial || $("ctl")) return;
+    var box = document.createElement("div");
+    box.innerHTML = '<div class="ctl" id="ctl"><button data-c="pause">Pause</button><button data-c="resume">Resume</button><button class="abort" data-c="cancel">Abort</button></div><div class="ctl-msg" id="ctl-msg">Owner wallet signs. Verified onchain.</div>';
+    dial.parentNode.insertBefore(box, dial);
+    box.querySelectorAll("button").forEach(function (b) { b.onclick = function () { control(b.dataset.c); }; });
+  }
+
+  function addHeader() {
+    var chips = document.querySelector(".chips");
+    if (!chips || $("btn-new")) return;
+    var w = document.createElement("button"); w.className = "hbtn wallet"; w.id = "btn-wallet"; w.textContent = "Connect"; w.onclick = connect;
+    var n = document.createElement("button"); n.className = "hbtn solid"; n.id = "btn-new"; n.textContent = "＋ New Mission"; n.onclick = open;
+    chips.insertBefore(n, chips.firstChild);
+    chips.insertBefore(w, chips.firstChild);
+  }
+
+  function rename() {
+    document.querySelectorAll(".label").forEach(function (l) {
+      if (l.textContent === "Exit progress") l.textContent = "Mission progress";
+      if (l.textContent === "Exit plan") l.textContent = "Mission";
+      if (l.textContent === "Owner control · Blink") l.textContent = "Mission control";
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    addHeader(); buildModal(); addControls(); rename(); paintWallet();
+    var p = provider();
+    if (p && p.connect) p.connect({ onlyIfTrusted: true }).then(function (r) { var pk = (r && r.publicKey) || p.publicKey; if (pk) { wallet = pk.toString(); paintWallet(); } }).catch(function () {});
+    if (location.hash === "#new") open();
+  });
+})();
+// friendlier status words
+setInterval(function () {
+  var c = document.getElementById("c-status");
+  if (!c) return;
+  var map = { DONE: "MISSION COMPLETE", CANCELLED: "ABORTED", "NO PLAN": "NO MISSION", STOPPED: "AUTO-STOPPED" };
+  var t = c.textContent.trim();
+  if (map[t]) c.innerHTML = '<span class="dot"></span>' + map[t];
+}, 400);
