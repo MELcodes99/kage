@@ -259,6 +259,21 @@
     var box = document.createElement("div");
     box.innerHTML = '<div class="ctl" id="ctl"><button data-c="pause">Pause</button><button data-c="resume">Resume</button><button class="abort" data-c="cancel">Abort</button></div><div class="ctl-msg" id="ctl-msg">Owner wallet signs. Verified onchain.</div>';
     dial.parentNode.insertBefore(box, dial);
+    // dial.to is offline: copy the standard solana-action: link instead
+    dial.textContent = "Copy Blink URL";
+    dial.removeAttribute("target");
+    dial.onclick = function (e) {
+      e.preventDefault();
+      var url = "solana-action:" + document.getElementById("blinkurl").textContent.trim();
+      (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () {
+        dial.textContent = "Copied ✓";
+        setTimeout(function () { dial.textContent = "Copy Blink URL"; }, 1500);
+      }).catch(function () { prompt("Copy this Blink URL:", url); });
+    };
+    var note = document.createElement("div");
+    note.className = "ctl-msg";
+    note.textContent = "Works in any Blink-enabled wallet or app. (dial.to is currently offline.)";
+    dial.parentNode.insertBefore(note, dial.nextSibling);
     box.querySelectorAll("button").forEach(function (b) { b.onclick = function () { control(b.dataset.c); }; });
   }
 
