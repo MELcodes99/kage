@@ -305,7 +305,7 @@ function render(d) {
       $("kagebar").style.width = (Math.max(0, k.costPct) / max) * 100 + "%";
       $("kagesub").textContent = `${usd(k.received)} of ${usd(k.marketUsd)} over ${k.sales} sales`;
       const kept = ((b.dumpLossPct - k.costPct) / 100) * b.marketValueUsd;
-      $("saved").textContent = (kept >= 0 ? "+" : "-") + usd(Math.abs(kept));
+      $("saved").textContent = (Math.abs(kept) < 0.005 ? "" : kept >= 0 ? "+" : "-") + usd(Math.abs(kept));
     } else { $("kage").textContent = "n/a"; $("kagesub").textContent = "waiting for first sale"; $("saved").textContent = "—"; }
   }
 

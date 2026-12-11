@@ -75,6 +75,22 @@ export function plan(i: PlanInput): Decision {
     };
   }
 
+  // Deep liquidity: the whole bag fits in one sale inside the impact limit, so splitting only adds fees and time
+  if (remainingUsd <= capUsd) {
+    return {
+      action: "sell",
+      sellTokens: i.remainingTokens,
+      sellUsd: remainingUsd,
+      pool: best,
+      reasons: [
+        `Price $${i.priceUsd} (CoinGecko)`,
+        `Deepest pool ${best.name}: $${best.reserveUsd.toFixed(0)} liquidity, max sale $${capUsd.toFixed(2)} at ${i.maxImpactBps / 100}% impact`,
+        `Whole bag ($${remainingUsd.toFixed(2)}) fits in one sale within the impact limit. No need to split: selling it all now`,
+      ],
+      sources,
+    };
+  }
+
   const target = Math.max(paceUsd, minSellUsd);
   const sellUsd = Math.min(remainingUsd, target, capUsd);
   const sellTokens = sellUsd >= remainingUsd ? i.remainingTokens : sellUsd / i.priceUsd;
