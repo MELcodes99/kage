@@ -28,8 +28,8 @@ export type ExecResult = {
   reasons: string[];
 };
 
-export async function execute(quote: any): Promise<ExecResult> {
-  if (MODE === "sim") {
+export async function execute(quote: any, mode: "sim" | "live" = MODE): Promise<ExecResult> {
+  if (mode === "sim") {
     return {
       mode: "sim",
       outAmountRaw: quote.outAmount,

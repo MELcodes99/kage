@@ -2,7 +2,7 @@ import "dotenv/config";
 import { getToken, getTokenPools, type Source } from "./coingecko.js";
 import { plan, viewPools, poolPrice } from "./planner.js";
 import { checkQuote } from "./guard.js";
-import { execute, MODE, loadAgent, tokenBalance } from "./executor.js";
+import { execute, loadAgent, tokenBalance } from "./executor.js";
 import { scan } from "./radar.js";
 import { record } from "./ledger.js";
 import { notify } from "./notify.js";
@@ -35,7 +35,7 @@ async function runRound(s: State): Promise<State> {
   if (dropPct >= c.stopDropPct) {
     s.status = "stopped";
     const reasons = [`Price fell ${dropPct.toFixed(1)}% since start ($${s.startPriceUsd} -> $${price}), above the ${c.stopDropPct}% stop. Stopped to avoid selling into a crash. Owner can resume or abort.`];
-    record({ round: s.round, action: "stopped", mode: MODE, reasons, sources: baseSources });
+    record({ round: s.round, action: "stopped", mode: c.mode, reasons, sources: baseSources });
     await notify(`Kage stopped: ${symbol} fell ${dropPct.toFixed(1)}% since start.`);
     return saveState(s);
   }
@@ -46,11 +46,11 @@ async function runRound(s: State): Promise<State> {
 
   // 3. plan
   let remaining = s.remainingTokens;
-  if (MODE === "live") {
+  if (c.mode === "live") {
     const bal = await tokenBalance((await loadAgent()).publicKey, c.mint);
     remaining = Math.min(remaining, bal);
     if (bal <= 0) {
-      record({ round: s.round, action: "error", mode: MODE, reasons: ["Agent wallet holds none of this token"], sources: baseSources });
+      record({ round: s.round, action: "error", mode: c.mode, reasons: ["Agent wallet holds none of this token"], sources: baseSources });
       return saveState(s);
     }
   }
@@ -72,12 +72,12 @@ async function runRound(s: State): Promise<State> {
 
   if (d.action === "done") {
     s.status = "done";
-    record({ round: s.round, action: "done", mode: MODE, reasons: d.reasons, sources });
+    record({ round: s.round, action: "done", mode: c.mode, reasons: d.reasons, sources });
     await notify(`Kage mission complete: all ${symbol} sold.`);
     return saveState(s);
   }
   if (d.action === "wait") {
-    record({ round: s.round, action: "wait", mode: MODE, urgency: radar.urgency, reasons: [...radar.reasons, ...d.reasons], sources });
+    record({ round: s.round, action: "wait", mode: c.mode, urgency: radar.urgency, reasons: [...radar.reasons, ...d.reasons], sources });
     return saveState(s);
   }
 
@@ -110,13 +110,13 @@ async function runRound(s: State): Promise<State> {
     g = await checkQuote({ ...guardArgs, sellTokens });
   }
   if (!g.ok) {
-    record({ round: s.round, action: "blocked", mode: MODE, sellTokens, sellUsd, pool: d.pool?.address, urgency: radar.urgency, reasons: [...radar.reasons, ...d.reasons, ...resizeNotes, ...g.reasons], sources });
+    record({ round: s.round, action: "blocked", mode: c.mode, sellTokens, sellUsd, pool: d.pool?.address, urgency: radar.urgency, reasons: [...radar.reasons, ...d.reasons, ...resizeNotes, ...g.reasons], sources });
     await notify(`Kage blocked a ${symbol} sale: gap ${g.gapBps.toFixed(0)} bps, impact ${g.jupImpactBps.toFixed(0)} bps.`);
     return saveState(s);
   }
 
   // 5. execute
-  const ex = await execute(g.quote);
+  const ex = await execute(g.quote, c.mode);
   const soldTokens = Number(g.quote.inAmount) / 10 ** Number(a.decimals);
   const receivedUsd = (Number(ex.outAmountRaw) / 10 ** Number(b.decimals)) * outPrice;
   s.remainingTokens = Math.max(0, s.remainingTokens - soldTokens);
@@ -125,7 +125,7 @@ async function runRound(s: State): Promise<State> {
   record({
     round: s.round,
     action: "sell",
-    mode: MODE,
+    mode: c.mode,
     sellTokens: soldTokens,
     sellUsd,
     receivedUsd,
@@ -138,7 +138,7 @@ async function runRound(s: State): Promise<State> {
 
   const pctLeft = (s.remainingTokens / s.totalTokens) * 100;
   await notify(
-    `Kage sold ${short(soldTokens)} ${symbol} for $${receivedUsd.toFixed(2)} (${MODE}).\n` +
+    `Kage sold ${short(soldTokens)} ${symbol} for $${receivedUsd.toFixed(2)} (${c.mode}).\n` +
       `Gap vs market: ${g.gapBps.toFixed(1)} bps. Urgency x${radar.urgency}.\n` +
       `Left: ${short(s.remainingTokens)} ${symbol} (${pctLeft.toFixed(1)}%)` +
       (ex.signature ? `\nhttps://solscan.io/tx/${ex.signature}` : "")
@@ -157,10 +157,10 @@ async function settle(s: State) {
     m.paidOut = true;
     m.payoutSignatures = sigs;
     saveMission(m);
-    record({ round: s.round, action: "done", mode: MODE, reasons: [`Payout to owner ${m.owner}: ${sigs.length} transfer(s)`, ...sigs.map((x) => `https://solscan.io/tx/${x}`)], sources: [] });
+    record({ round: s.round, action: "done", mode: m.mode, reasons: [`Payout to owner ${m.owner}: ${sigs.length} transfer(s)`, ...sigs.map((x) => `https://solscan.io/tx/${x}`)], sources: [] });
     await notify(`Kage paid out to the owner: ${sigs.length} transfer(s).`);
   } catch (e: any) {
-    record({ round: s.round, action: "error", mode: MODE, reasons: [`Payout failed, will retry: ${e.message}`], sources: [] });
+    record({ round: s.round, action: "error", mode: m.mode, reasons: [`Payout failed, will retry: ${e.message}`], sources: [] });
   }
 }
 
@@ -176,7 +176,7 @@ export async function agentLoop() {
         console.log(`[kage] round ${next.round}: ${short(next.remainingTokens)} left, status ${next.status}`);
         await settle(next);
       } catch (e: any) {
-        record({ round: s.round, action: "error", mode: MODE, reasons: [String(e.message ?? e)], sources: [] });
+        record({ round: s.round, action: "error", mode: cfg().mode, reasons: [String(e.message ?? e)], sources: [] });
         console.error("[kage] round error:", e.message ?? e);
       }
     } else {

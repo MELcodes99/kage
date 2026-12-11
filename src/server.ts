@@ -2,7 +2,7 @@ import "dotenv/config";
 import express from "express";
 import { randomBytes } from "node:crypto";
 import { PublicKey, Transaction } from "@solana/web3.js";
-import { connection, MODE } from "./executor.js";
+import { connection } from "./executor.js";
 import { loadState, setStatus } from "./state.js";
 import { mountDashboard } from "./dashboard.js";
 import { mountMissions } from "./missionRoutes.js";
@@ -49,7 +49,7 @@ app.get("/api/actions/control", (_req, res) => {
     type: "action",
     icon: `${PUBLIC_URL}/icon.svg`,
     title: `Kage · mission ${m.symbol ?? ""}`.trim(),
-    description: `Status: ${s?.status ?? "none"} (${left}, ${MODE}). Only the mission owner can change this. Market data: CoinGecko.`,
+    description: `Status: ${s?.status ?? "none"} (${left}, ${m.mode}). Only the mission owner can change this. Market data: CoinGecko.`,
     label: "Control",
     links: {
       actions: CMDS.map((c) => ({ type: "transaction", label: LABELS[c], href: `/api/actions/control?cmd=${c}` })),

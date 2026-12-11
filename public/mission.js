@@ -3,6 +3,7 @@
   var W3 = "https://cdn.jsdelivr.net/npm/@solana/web3.js@1.98.4/lib/index.iife.min.js";
   var wallet = null; // base58 address
   var preview = null;
+  var mode = "sim";
   var timer = null;
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   var usd = function (v, d) { return "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); };
@@ -74,6 +75,7 @@
       '<button class="m-x" id="mm-x">ESC ✕</button></div>' +
       '<div class="steps3"><div id="st-1" class="on"><b>01</b>Connect</div><div id="st-2"><b>02</b>New Mission</div><div id="st-3"><b>03</b>Deploy Kage</div></div>' +
       '<div class="m-grid"><div>' +
+      '<div class="fld"><label>Mode <span id="f-modenote"></span></label><div class="seg" id="f-mode"><button type="button" data-m="sim" class="on">Simulation</button><button type="button" data-m="live">Live · real swaps</button></div></div>' +
       '<div class="fld"><label>Token mint <span id="f-sym"></span></label><input id="f-mint" placeholder="Paste the token mint address" spellcheck="false"></div>' +
       '<div class="fld"><label>Amount to sell <span id="f-bal"></span></label><div class="inl"><input id="f-amt" type="number" min="0" step="any" placeholder="0"><button class="mini" id="f-max" type="button">MAX</button></div></div>' +
       '<div class="row2"><div class="fld"><label>Finish within</label><select id="f-hours"><option value="0.5">30 minutes</option><option value="1" selected>1 hour</option><option value="6">6 hours</option><option value="24">24 hours</option><option value="72">3 days</option><option value="168">7 days</option></select></div>' +
@@ -90,6 +92,23 @@
     $("f-imp").addEventListener("change", refreshPreview);
     $("f-max").onclick = function () { if (preview && preview.balance) { $("f-amt").value = preview.balance; refreshPreview(); } else if (!wallet) connect(); };
     $("f-deploy").onclick = deploy;
+    document.querySelectorAll("#f-mode button").forEach(function (b) {
+      b.onclick = function () {
+        if (b.disabled) return;
+        mode = b.dataset.m;
+        document.querySelectorAll("#f-mode button").forEach(function (x) { x.classList.toggle("on", x === b); });
+        refreshPreview();
+      };
+    });
+  }
+
+  function paintMode(p) {
+    var live = document.querySelector('#f-mode button[data-m="live"]');
+    if (!live || !p) return;
+    live.disabled = !p.liveEnabled;
+    live.title = p.liveEnabled ? "" : "Live missions are disabled on this server";
+    if (!p.liveEnabled && mode === "live") { mode = "sim"; document.querySelectorAll("#f-mode button").forEach(function (x) { x.classList.toggle("on", x.dataset.m === "sim"); }); }
+    $("f-modenote").textContent = p.liveEnabled ? (mode === "live" ? "max $" + p.maxLiveUsd + " per mission" : "") : "live off on this server";
   }
 
   function open() { $("mm").classList.add("open"); paintWallet(); setTimeout(function () { $("f-mint").focus(); }, 50); }
@@ -105,6 +124,7 @@
       var q = "/api/mission/preview?mint=" + encodeURIComponent(mint) + "&amount=" + amt + (wallet ? "&owner=" + wallet : "");
       var p = await api(q);
       preview = p;
+      paintMode(p);
       $("f-sym").textContent = p.symbol || "";
       $("f-bal").textContent = p.balance != null ? "wallet: " + num(p.balance) : "";
       var imp = Number($("f-imp").value) / 100;
@@ -119,12 +139,17 @@
         '<div class="pv-row"><span>Max safe sale at ' + (imp * 100) + "%</span><b>" + usd(cap) + "</b></div>" +
         (amt > 0 ? '<div class="pv-row"><span>Bag value</span><b>' + usd(value) + "</b></div>" + '<div class="pv-row"><span>Est. sales needed</span><b>' + sales + "</b></div>" : "");
       if (p.dump) html += '<div class="pv-dump"><span class="label">Dump it all at once</span><div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px"><b>-' + p.dump.lossPct.toFixed(2) + '%</b><span class="mono" style="font-size:12px">' + usd(p.dump.receivedUsd) + " of " + usd(p.dump.valueUsd) + "</span></div><p>Real Jupiter quote, not executed. Kage splits the sale to avoid most of this.</p></div>";
-      html += '<div class="hint" style="margin-top:10px">' + (p.mode === "live" ? "LIVE: you sign one deposit to Kage's agent wallet. Proceeds and leftovers return to you when the mission ends." : "SIM: real market data and real quotes, no swaps and no deposit.") + "</div>";
+      html += mode === "live"
+        ? '<div class="live-warn"><b>LIVE · REAL SWAPS</b>You sign one deposit to Kage\'s agent wallet. Kage sells it on Jupiter and sends the USDC and any leftovers back to your wallet when the mission ends or you abort. Max $' + p.maxLiveUsd + " per mission on this server.</div>"
+        : '<div class="hint" style="margin-top:10px">SIM: real market data and real Jupiter quotes, no swaps and no deposit.</div>';
       $("pv").innerHTML = html;
-      var ok = amt > 0 && p.deepestPool && (p.mode !== "live" || !wallet || p.balance >= amt);
+      var tooBig = mode === "live" && value > p.maxLiveUsd;
+      var ok = amt > 0 && p.deepestPool && (mode !== "live" || !wallet || (p.balance >= amt && !tooBig));
       $("f-deploy").disabled = !ok;
-      $("f-deploy").textContent = p.mode === "live" ? (wallet ? "Deploy Kage" : "Connect to deploy") : "Deploy Kage · simulation";
-      if (p.mode === "live" && wallet && p.balance < amt) { msg.textContent = "Your wallet holds less than this amount."; msg.className = "m-msg err"; }
+      $("f-deploy").textContent = mode === "live" ? (wallet ? "Deploy Kage · live" : "Connect to deploy") : "Deploy Kage · simulation";
+      $("f-deploy").classList.toggle("live", mode === "live");
+      if (mode === "live" && wallet && p.balance < amt) { msg.textContent = "Your wallet holds less than this amount."; msg.className = "m-msg err"; }
+      else if (tooBig) { msg.textContent = "Live missions are capped at $" + p.maxLiveUsd + " on this server. Lower the amount."; msg.className = "m-msg err"; }
       $("st-2").className = amt > 0 ? "done" : "on";
     } catch (e) {
       $("pv").innerHTML = '<div class="pv-empty" style="color:var(--red)">' + esc(e.message) + "</div>";
@@ -137,13 +162,15 @@
     var body = { owner: wallet || "", mint: $("f-mint").value.trim(), amount: Number($("f-amt").value), hours: Number($("f-hours").value), maxImpactPct: Number($("f-imp").value), stopDropPct: Number($("f-stop").value) };
     btn.disabled = true; msg.className = "m-msg"; $("st-3").className = "on";
     try {
-      if (preview && preview.mode === "live") {
+      if (mode === "live") {
         if (!wallet) { msg.textContent = ""; $("st-3").className = ""; await connect(); return; }
         body.owner = wallet;
         msg.textContent = "Building deposit transaction…";
         var d = await api("/api/mission/deposit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
         msg.textContent = "Approve the deposit in your wallet…";
-        var sig = await signAndSend(d.transaction);
+        var sig;
+        try { sig = await signAndSend(d.transaction); }
+        catch (err) { api("/api/mission/cancel-pending", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ missionId: d.missionId }) }).catch(function () {}); throw err; }
         msg.textContent = "Deposit sent. Verifying onchain…";
         await api("/api/mission/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ missionId: d.missionId, signature: sig }) });
       } else {
@@ -196,6 +223,9 @@
       if (l.textContent === "Exit progress") l.textContent = "Mission progress";
       if (l.textContent === "Exit plan") l.textContent = "Mission";
       if (l.textContent === "Owner control · Blink") l.textContent = "Mission control";
+    });
+    document.querySelectorAll(".sub").forEach(function (el) {
+      if (el.textContent.indexOf("Pause, resume or cancel") === 0) el.textContent = "Pause, resume or abort from any Blink-enabled wallet. Only the owner's signature changes state, verified onchain.";
     });
   }
 

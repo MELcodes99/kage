@@ -2,7 +2,6 @@ import express, { type Express } from "express";
 import { loadState } from "./state.js";
 import { readAll, totals } from "./ledger.js";
 import { loadBenchmark, kageScore } from "./compare.js";
-import { MODE } from "./executor.js";
 import { cfg } from "./mission.js";
 
 export function mountDashboard(app: Express) {
@@ -10,7 +9,8 @@ export function mountDashboard(app: Express) {
   app.get("/api/dashboard", (_req, res) => {
     const m = cfg();
     res.json({
-      mode: MODE,
+      mode: m.mode,
+      liveEnabled: process.env.LIVE_ENABLED === "true",
       state: loadState(),
       totals: totals(),
       benchmark: loadBenchmark(),
