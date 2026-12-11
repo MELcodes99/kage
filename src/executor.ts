@@ -8,6 +8,8 @@ export const MODE = (process.env.MODE ?? "sim") as "sim" | "live";
 export const connection = new Connection(RPC, "confirmed");
 
 export async function loadAgent(): Promise<Keypair> {
+  // On a host like Render, pass the key as a secret env var (the JSON array from agent.keypair.json)
+  if (process.env.AGENT_SECRET_KEY) return await Keypair.fromSecretKey(Uint8Array.from(JSON.parse(process.env.AGENT_SECRET_KEY)));
   const path = process.env.AGENT_KEYPAIR_PATH ?? "./agent.keypair.json";
   if (!existsSync(path)) throw new Error(`Agent keypair not found at ${path}. Run the keygen step first.`);
   const secret = Uint8Array.from(JSON.parse(readFileSync(path, "utf8")));
